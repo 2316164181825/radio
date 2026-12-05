@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Радио</title>
+<meta name="theme-color" content="#14110f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Радио">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#14110f; --bg2:#1d1916; --card:#241f1b; --line:#342d27;
+  --text:#f3ece4; --muted:#a39689; --accent:#ff8a3d; --accent2:#ffb37a; --bad:#ff6b6b;
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+body{min-height:100dvh;padding-top:var(--safe-t)}
+button,input{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 75%,transparent);padding:14px 16px 10px}
+h1{margin:0 0 12px;font-size:28px;letter-spacing:-.5px;display:flex;align-items:center;gap:10px}
+h1 .dot{width:10px;height:10px;border-radius:50%;background:var(--muted)}
+h1 .dot.live{background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.tabs{display:flex;background:var(--bg2);border-radius:12px;padding:3px;gap:3px}
+.tabs button{flex:1;border:0;background:none;padding:8px;border-radius:9px;color:var(--muted);font-weight:600;font-size:15px}
+.tabs button.on{background:var(--card);color:var(--text)}
+main{padding:4px 16px calc(120px + var(--safe-b))}
+.view{display:none}.view.on{display:block}
+.search{display:flex;gap:8px;margin-bottom:10px}
+.search input{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;outline:none}
+.search input:focus{border-color:var(--accent)}
+.btn{border:0;background:var(--accent);color:#1a0f07;font-weight:700;border-radius:12px;padding:0 16px;min-height:44px}
+.btn.ghost{background:var(--card);color:var(--text);font-weight:600}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:14px;color:var(--muted)}
+.chip.on{border-color:var(--accent);color:var(--accent2)}
+.opt{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin:4px 0 10px}
+.list{display:flex;flex-direction:column;gap:8px}
+.st{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:10px;border:1px solid transparent}
+.st.playing{border-color:var(--accent)}
+.logo{width:48px;height:48px;border-radius:10px;flex:none;background:var(--bg2) center/cover no-repeat;display:grid;place-items:center;font-weight:800;color:var(--accent);font-size:18px;overflow:hidden}
+.info{flex:1;min-width:0;cursor:pointer}
+.name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--bg2);margin-right:4px;color:var(--muted)}
+.badge.warn{color:var(--bad)}
+.icon{border:0;background:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--muted)}
+.icon svg{width:22px;height:22px}
+.icon.fav{color:var(--accent)}
+.empty{color:var(--muted);text-align:center;padding:40px 10px}
+.empty b{color:var(--text);display:block;font-size:18px;margin-bottom:6px}
+.section{margin-top:22px}
+.section h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 8px}
+.form{display:flex;flex-direction:column;gap:8px}
+.form input{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;outline:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row .btn{flex:1}
+.player{position:fixed;left:8px;right:8px;bottom:calc(8px + var(--safe-b));background:rgba(36,31,27,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:18px;padding:10px;display:flex;align-items:center;gap:12px;z-index:10}
+.player.hidden{display:none}
+.player .pp{width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:#1a0f07;display:grid;place-items:center;flex:none}
+.player .pp svg{width:24px;height:24px}
+.status{font-size:13px;color:var(--muted)}
+.status.err{color:var(--bad)}
+.toast{position:fixed;left:50%;top:calc(14px + var(--safe-t));transform:translateX(-50%) translateY(-120%);background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:12px;transition:transform .25s;z-index:20;font-size:14px;max-width:90vw;white-space:nowrap}
+.toast.on{transform:translateX(-50%) translateY(0)}
+.spin{width:22px;height:22px;border:3px solid rgba(26,15,7,.3);border-top-color:#1a0f07;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot" id="dot"></span>Радио</h1>
+  <div class="tabs">
+    <button class="on" data-tab="fav">Избранное</button>
+    <button data-tab="search">Поиск</button>
+    <button data-tab="more">Ещё</button>
+  </div>
+</header>
+
+<main>
+  <section class="view on" id="v-fav">
+    <div class="list" id="favList"></div>
+  </section>
+
+  <section class="view" id="v-search">
+    <form class="search" id="searchForm">
+      <input id="q" type="search" placeholder="Название, жанр…" autocomplete="off" enterkeyhint="search">
+      <button class="btn" type="submit">Найти</button>
+    </form>
+    <div class="chips" id="modeChips">
+      <button class="chip on" data-mode="name">По названию</button>
+      <button class="chip" data-mode="tag">По жанру</button>
+    </div>
+    <div class="chips" id="countryChips">
+      <button class="chip on" data-cc="">Все страны</button>
+      <button class="chip" data-cc="RU">Россия</button>
+      <button class="chip" data-cc="UA">Украина</button>
+      <button class="chip" data-cc="BY">Беларусь</button>
+      <button class="chip" data-cc="KZ">Казахстан</button>
+      <button class="chip" data-cc="US">США</button>
+      <button class="chip" data-cc="GB">Британия</button>
+      <button class="chip" data-cc="DE">Германия</button>
+      <button class="chip" data-cc="FR">Франция</button>
+    </div>
+    <div class="chips" id="tagChips"></div>
+    <label class="opt"><input type="checkbox" id="httpsOnly" checked> Только HTTPS‑потоки (надёжнее играют в Safari)</label>
+    <div class="list" id="results"></div>
+  </section>
+
+  <section class="view" id="v-more">
+    <div class="section">
+      <h3>Добавить станцию вручную</h3>
+      <div class="form">
+        <input id="addName" placeholder="Название">
+        <input id="addUrl" placeholder="Ссылка на поток (https://…)" inputmode="url" autocapitalize="off">
+        <button class="btn" id="addBtn">Добавить в избранное</button>
+        <p class="hint">Подойдут прямые ссылки на поток (mp3, aac, m3u8). Их обычно можно найти на сайте станции.</p>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Резервная копия</h3>
+      <div class="row">
+        <button class="btn ghost" id="exportBtn">Сохранить список</button>
+        <button class="btn ghost" id="importBtn">Загрузить список</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <p class="hint">Safari может очистить данные сайта, если долго им не пользоваться, — сохрани файл со списком, чтобы потом восстановить.</p>
+    </div>
+    <div class="section">
+      <h3>О приложении</h3>
+      <p class="hint">Станции берутся из открытого каталога Radio Browser (radio-browser.info). Без рекламы, без аккаунтов — всё хранится на твоём устройстве.</p>
+    </div>
+  </section>
+</main>
+
+<div class="player hidden" id="player">
+  <div class="logo" id="pLogo"></div>
+  <div class="info" style="cursor:default">
+    <div class="name" id="pName"></div>
+    <div class="status" id="pStatus"></div>
+  </div>
+  <button class="icon" id="pFav" aria-label="В избранное"></button>
+  <button class="pp" id="pp" aria-label="Играть/пауза"></button>
+</div>
+<div class="toast" id="toast"></div>
+<audio id="audio" preload="none" playsinline></audio>
+
+<script>
+const $ = s => document.querySelector(s);
+const ICON = {
+  play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+  pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg>',
+  heart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  heartOn:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>'
+};
+const TAGS = ['pop','rock','jazz','classical','electronic','chillout','lounge','news','talk','80s','90s','hip-hop','metal','ambient','lofi','retro'];
+
+// ---------- storage ----------
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
+};
+let favs = store.get('favs', []);
+const saveFavs = () => { store.set('favs', favs); renderFavs(); syncPlayerFav(); };
+const isFav = id => favs.some(f => f.id === id);
+
+// ---------- radio-browser API ----------
+const MIRRORS = ['de1','de2','fi1','nl1','at1'].map(m => `https://${m}.api.radio-browser.info`);
+let mirror = store.get('mirror', MIRRORS[0]);
+async function api(path){
+  const order = [mirror, ...MIRRORS.filter(m => m !== mirror)];
+  for (const base of order){
+    try{
+      const ctrl = new AbortController(); const t = setTimeout(()=>ctrl.abort(), 8000);
+      const r = await fetch(base + path, {signal: ctrl.signal}); clearTimeout(t);
+      if (!r.ok) continue;
+      mirror = base; store.set('mirror', base);
+      return await r.json();
+    }catch{}
+  }
+  throw new Error('Каталог недоступен');
+}
+const fromApi = s => ({
+  id: s.stationuuid, name: (s.name||'').trim() || 'Без названия',
+  url: s.url_resolved || s.url, logo: s.favicon || '',
+  country: s.countrycode || '', tags: (s.tags||'').split(',').filter(Boolean).slice(0,3).join(', '),
+  codec: s.codec || '', bitrate: s.bitrate || 0
+});
+
+// ---------- rendering ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function logoHTML(st){
+  const letter = esc((st.name[0]||'?').toUpperCase());
+  if (!st.logo) return letter;
+  return `<img src="${esc(st.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover" onerror="this.replaceWith(document.createTextNode('${letter}'))">`;
+}
+function stationHTML(st, inFav){
+  const http = st.url && st.url.startsWith('http:');
+  const meta = [
+    st.country && `<span class="badge">${esc(st.country)}</span>`,
+    st.bitrate ? `<span class="badge">${st.bitrate} kbps</span>` : '',
+    http ? `<span class="badge warn">HTTP</span>` : '',
+    esc(st.tags || st.codec || '')
+  ].filter(Boolean).join('');
+  const playing = current && current.id === st.id;
+  return `<div class="st${playing?' playing':''}" data-id="${esc(st.id)}">
+    <div class="logo">${logoHTML(st)}</div>
+    <div class="info" data-act="play"><div class="name">${esc(st.name)}</div><div class="meta">${meta}</div></div>
+    ${inFav ? `<button class="icon" data-act="up" aria-label="Выше">${ICON.up}</button>
+               <button class="icon" data-act="del" aria-label="Удалить">${ICON.trash}</button>`
+            : `<button class="icon ${isFav(st.id)?'fav':''}" data-act="fav" aria-label="В избранное">${isFav(st.id)?ICON.heartOn:ICON.heart}</button>`}
+  </div>`;
+}
+function renderFavs(){
+  $('#favList').innerHTML = favs.length ? favs.map(s => stationHTML(s, true)).join('')
+    : `<div class="empty"><b>Пока пусто</b>Найди станции во вкладке «Поиск» и нажми ♡, или добавь свою во вкладке «Ещё».</div>`;
+}
+let lastResults = [];
+function renderResults(){
+  const httpsOnly = $('#httpsOnly').checked;
+  const list = lastResults.filter(s => !httpsOnly || (s.url||'').startsWith('https:'));
+  $('#results').innerHTML = list.length ? list.map(s => stationHTML(s, false)).join('')
+    : `<div class="empty">Ничего не найдено${httpsOnly && lastResults.length ? ' — попробуй снять галочку «Только HTTPS»' : ''}.</div>`;
+}
+
+// ---------- search ----------
+let mode = 'name', cc = '';
+async function search(){
+  const q = $('#q').value.trim();
+  $('#results').innerHTML = `<div class="empty">Ищу…</div>`;
+  const p = new URLSearchParams({limit:'80', hidebroken:'true', order:'clickcount', reverse:'true'});
+  if (q) p.set(mode, q);
+  if (cc) p.set('countrycode', cc);
+  try{
+    lastResults = (await api('/json/stations/search?' + p)).map(fromApi);
+    renderResults();
+  }catch(e){
+    $('#results').innerHTML = `<div class="empty"><b>Не удалось загрузить каталог</b>Проверь интернет и попробуй ещё раз.</div>`;
+  }
+}
+
+// ---------- player ----------
+const audio = $('#audio');
+let current = null, wantPlay = false;
+function setStatus(text, err){ const el = $('#pStatus'); el.textContent = text; el.classList.toggle('err', !!err); }
+function updatePP(){
+  const busy = wantPlay && audio.paused;
+  $('#pp').innerHTML = busy ? '<div class="spin"></div>' : (audio.paused ? ICON.play : ICON.pause);
+  $('#dot').classList.toggle('live', !audio.paused);
+}
+function syncPlayerFav(){
+  if (!current) return;
+  const on = isFav(current.id);
+  $('#pFav').innerHTML = on ? ICON.heartOn : ICON.heart;
+  $('#pFav').classList.toggle('fav', on);
+}
+function play(st){
+  current = st; wantPlay = true;
+  store.set('last', st);
+  $('#player').classList.remove('hidden');
+  $('#pName').textContent = st.name;
+  $('#pLogo').innerHTML = logoHTML(st);
+  setStatus('Подключаюсь…');
+  syncPlayerFav();
+  audio.src = st.url;
+  audio.play().catch(()=>{});
+  updatePP();
+  document.querySelectorAll('.st').forEach(el => el.classList.toggle('playing', el.dataset.id === st.id));
+  if ('mediaSession' in navigator){
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: st.name, artist: 'Радио',
+      artwork: st.logo ? [{src: st.logo, sizes:'512x512'}] : [{src:'icon-512.png', sizes:'512x512', type:'image/png'}]
+    });
+  }
+  // сообщаем каталогу о прослушивании (помогает рейтингу станций), только для станций из каталога
+  if (!st.id.startsWith('custom-')) api('/json/url/' + encodeURIComponent(st.id)).catch(()=>{});
+}
+function toggle(){
+  if (!current) return;
+  if (audio.paused){
+    wantPlay = true; setStatus('Подключаюсь…');
+    // у живого эфира перезапускаем поток, чтобы не играть «из прошлого»
+    audio.src = current.url; audio.play().catch(()=>{});
+  } else {
+    wantPlay = false; audio.pause();
+    audio.removeAttribute('src'); audio.load(); // освобождаем соединение
+    setStatus('Пауза');
+  }
+  updatePP();
+}
+audio.addEventListener('playing', () => { setStatus('В эфире'); updatePP(); });
+audio.addEventListener('waiting', () => { if (wantPlay) setStatus('Буферизация…'); });
+audio.addEventListener('pause', updatePP);
+audio.addEventListener('error', () => {
+  if (!wantPlay || !audio.getAttribute('src')) return;
+  wantPlay = false; updatePP();
+  const http = current && current.url.startsWith('http:');
+  setStatus(http ? 'Поток по HTTP заблокирован браузером' : 'Станция не отвечает', true);
+});
+if ('mediaSession' in navigator){
+  navigator.mediaSession.setActionHandler('play', () => { if (audio.paused) toggle(); });
+  navigator.mediaSession.setActionHandler('pause', () => { if (!audio.paused) toggle(); });
+  navigator.mediaSession.setActionHandler('stop', () => { if (!audio.paused) toggle(); });
+  const step = d => {
+    if (!favs.length) return;
+    const i = current ? favs.findIndex(f => f.id === current.id) : -1;
+    play(favs[(i + d + favs.length) % favs.length]);
+  };
+  try{ navigator.mediaSession.setActionHandler('nexttrack', () => step(1)); }catch{}
+  try{ navigator.mediaSession.setActionHandler('previoustrack', () => step(-1)); }catch{}
+}
+
+// ---------- favorites actions ----------
+function toggleFav(st){
+  if (isFav(st.id)){ favs = favs.filter(f => f.id !== st.id); toast('Убрано из избранного'); }
+  else { favs.push(st); toast('Добавлено в избранное'); }
+  saveFavs();
+}
+function findStation(id){ return favs.find(f => f.id === id) || lastResults.find(f => f.id === id) || (current && current.id === id ? current : null); }
+function onListClick(e){
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const id = btn.closest('.st').dataset.id; const st = findStation(id); if (!st) return;
+  const act = btn.dataset.act;
+  if (act === 'play'){ (current && current.id === id && !audio.paused) ? toggle() : play(st); }
+  if (act === 'fav'){ toggleFav(st); renderResults(); }
+  if (act === 'del'){ if (confirm(`Удалить «${st.name}» из избранного?`)){ favs = favs.filter(f => f.id !== id); saveFavs(); } }
+  if (act === 'up'){ const i = favs.findIndex(f => f.id === id); if (i > 0){ [favs[i-1], favs[i]] = [favs[i], favs[i-1]]; saveFavs(); } }
+}
+$('#favList').addEventListener('click', onListClick);
+$('#results').addEventListener('click', onListClick);
+$('#pFav').addEventListener('click', () => { if (current){ toggleFav(current); renderResults(); } });
+$('#pp').addEventListener('click', toggle);
+
+// ---------- UI wiring ----------
+let toastT;
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(()=>el.classList.remove('on'), 1800); }
+let searched = false;
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.tab));
+  if (b.dataset.tab === 'search' && !searched){ searched = true; search(); }
+  window.scrollTo(0,0);
+}));
+$('#searchForm').addEventListener('submit', e => { e.preventDefault(); $('#q').blur(); search(); });
+function chipGroup(sel, fn){
+  $(sel).addEventListener('click', e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    $(sel).querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c));
+    fn(c);
+  });
+}
+chipGroup('#modeChips', c => { mode = c.dataset.mode; $('#q').placeholder = mode === 'tag' ? 'Жанр: rock, jazz…' : 'Название станции…'; });
+chipGroup('#countryChips', c => { cc = c.dataset.cc; search(); });
+$('#tagChips').innerHTML = TAGS.map(t => `<button class="chip" data-tag="${t}">#${t}</button>`).join('');
+$('#tagChips').addEventListener('click', e => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  mode = 'tag'; $('#q').value = c.dataset.tag;
+  $('#modeChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.mode === 'tag'));
+  search();
+});
+$('#httpsOnly').addEventListener('change', renderResults);
+
+$('#addBtn').addEventListener('click', () => {
+  const name = $('#addName').value.trim(); const url = $('#addUrl').value.trim();
+  if (!/^https?:\/\//i.test(url)){ toast('Нужна ссылка, начинающаяся с https://'); return; }
+  favs.push({id:'custom-' + Date.now(), name: name || url.replace(/^https?:\/\//,'').split('/')[0], url, logo:'', country:'', tags:'своя станция', codec:'', bitrate:0});
+  saveFavs(); $('#addName').value = ''; $('#addUrl').value = '';
+  toast('Станция добавлена');
+});
+$('#exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(favs, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'radio-favorites.json';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+});
+$('#importBtn').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try{
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data)) throw 0;
+    let added = 0;
+    for (const s of data) if (s && s.id && s.url && !isFav(s.id)){ favs.push(s); added++; }
+    saveFavs(); toast(`Загружено станций: ${added}`);
+  }catch{ toast('Не получилось прочитать файл'); }
+  e.target.value = '';
+});
+
+// ---------- start ----------
+renderFavs();
+const last = store.get('last', null);
+if (last){
+  current = last;
+  $('#player').classList.remove('hidden');
+  $('#pName').textContent = last.name; $('#pLogo').innerHTML = logoHTML(last);
+  setStatus('Нажми ▶, чтобы включить'); syncPlayerFav(); updatePP();
+}
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
