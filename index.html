@@ -204,6 +204,7 @@ h2{font-size:20px;font-weight:700;margin:26px 0 10px}
 .hrow .t{font-weight:600;font-size:15px}
 .hrow .s{font-size:12.5px;color:var(--t2)}
 .sheet .grp .sv{display:grid;width:44px;height:44px;padding:0;font-size:inherit;border-bottom:0}
+.dbg{margin-top:10px;padding:12px;border-radius:12px;background:var(--s1);font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;color:var(--t2);max-height:50vh;overflow:auto;user-select:text;-webkit-user-select:text}
 .toast{position:fixed;left:50%;top:calc(var(--st) + 12px);transform:translate(-50%,-160%);z-index:50;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:500;white-space:nowrap;transition:transform .3s cubic-bezier(.2,.9,.25,1)}
 .toast.on{transform:translate(-50%,0)}
 </style>
@@ -256,6 +257,10 @@ h2{font-size:20px;font-weight:700;margin:26px 0 10px}
       <button class="btn g" id="srvSave">Сохранить адрес</button>
     </div>
     <p class="hint">Когда развернёшь сервис на VPS, впиши сюда его адрес — через него пойдут названия треков у всех станций и логотипы. Пока поле пустое, треки берутся напрямую у станций, которые это позволяют.</p>
+    <h2>Диагностика</h2>
+    <div class="btn2"><button class="btn g" id="dbgBtn">Собрать отчёт</button><button class="btn g" id="dbgCopy">Копировать</button></div>
+    <pre id="dbgOut" class="dbg" hidden></pre>
+    <p class="hint">Если станция не играет: запусти её, подожди секунд 15, открой эту вкладку и нажми «Собрать отчёт». Пришли мне текст.</p>
     <p class="hint" style="margin-top:22px">Станции — открытый каталог radio-browser.info. Без рекламы и аккаунтов, всё хранится на этом устройстве.</p>
   </section>
 </main>
@@ -586,14 +591,22 @@ $('#httpsOnly').addEventListener('change', renderResults);
 // ================= плеер =================
 const audio = $('#audio');
 let current = null, wantPlay = false, retries = 0, retryT = null, stallT = null;
-const isPlaying = () => !audio.paused && !!audio.getAttribute('src');
+let flowing = false, noDataT = null, mirrorIdx = 0, hintShown = false;
+const isPlaying = () => flowing && !audio.paused;
+const isSoma = u => /(^|\/\/)([a-z0-9-]+\.)*somafm\.com/i.test(u || '');
+const SOMA_HOSTS = ['ice1', 'ice2', 'ice4', 'ice6'];
+function srcFor(u){
+  u = fixUrl(u);
+  return (mirrorIdx > 0 && isSoma(u)) ? u.replace(/\/\/ice\d+\./, `//${SOMA_HOSTS[mirrorIdx % SOMA_HOSTS.length]}.`) : u;
+}
+const wdMs = () => window.__WD || 12000;
 function status(text, err){
   const s = $('#mSub'); s.textContent = text; s.classList.toggle('err', !!err);
   $('#fMid').textContent = err ? text : (isPlaying() ? 'В эфире' : text);
   if (err){ $('#fTrack').textContent = text; $('#fTrack').classList.add('err'); }
 }
 function play(st){
-  current = st; wantPlay = true; retries = 0; store.set('last', st);
+  current = st; wantPlay = true; retries = 0; mirrorIdx = 0; store.set('last', st);
   setTrack(null);
   paintPlayer();
   start();
@@ -601,17 +614,26 @@ function play(st){
   if (!String(st.id).startsWith('custom-')) api('/json/url/' + encodeURIComponent(st.id)).catch(() => {});
 }
 function start(){
-  clearTimeout(retryT);
+  clearTimeout(retryT); clearTimeout(noDataT);
+  flowing = false;
   status('Подключаюсь…');
-  audio.src = fixUrl(current.url);
+  audio.src = srcFor(current.url);
+  dlog('start ' + audio.src);
   audio.play().catch(() => {});
   updateButtons();
+  // станция «подключена», но данных нет — не делаем вид, что играет
+  noDataT = setTimeout(() => {
+    if (!wantPlay || flowing) return;
+    if (isSoma(current.url) && mirrorIdx < SOMA_HOSTS.length - 1){ mirrorIdx++; status('Нет данных, пробую другой сервер…'); start(); return; }
+    status('Поток не приходит — возможно, сеть блокирует эту станцию (помогает VPN)', true);
+    updateButtons();
+  }, wdMs());
 }
-function stopAudio(){ audio.pause(); audio.removeAttribute('src'); audio.load(); }
+function stopAudio(){ flowing = false; clearTimeout(noDataT); audio.pause(); audio.removeAttribute('src'); audio.load(); }
 function toggle(){
   if (!current) return;
   if (wantPlay){ wantPlay = false; clearTimeout(retryT); stopAudio(); status('Пауза'); Meta.stop(); }
-  else { wantPlay = true; retries = 0; start(); Meta.start(current); }
+  else { wantPlay = true; retries = 0; mirrorIdx = 0; start(); Meta.start(current); }
   updateButtons();
 }
 function step(d){
@@ -623,7 +645,7 @@ function step(d){
 function failOrRetry(){
   if (!wantPlay) return;
   if (retries < 3){
-    retries++;
+    retries++; if (isSoma(current.url)) mirrorIdx++;
     status(`Связь пропала, переподключаюсь (${retries}/3)…`);
     clearTimeout(retryT);
     retryT = setTimeout(() => { if (wantPlay) start(); }, [1000, 3000, 6000][retries - 1]);
@@ -633,9 +655,9 @@ function failOrRetry(){
   }
   updateButtons();
 }
-audio.addEventListener('playing', () => { retries = 0; clearTimeout(stallT); status(liveSub()); updateButtons(); });
-audio.addEventListener('waiting', () => { if (wantPlay) status('Буферизация…'); });
-audio.addEventListener('pause', updateButtons);
+audio.addEventListener('playing', () => { flowing = true; retries = 0; clearTimeout(stallT); clearTimeout(noDataT); status(liveSub()); updateButtons(); });
+audio.addEventListener('waiting', () => { flowing = false; if (wantPlay) status('Буферизация…'); updateButtons(); });
+audio.addEventListener('pause', () => { flowing = false; updateButtons(); });
 audio.addEventListener('error', () => { if (audio.getAttribute('src')) failOrRetry(); });
 audio.addEventListener('ended', failOrRetry);
 window.addEventListener('online', () => { if (wantPlay && !isPlaying()){ retries = 0; start(); } });
@@ -681,13 +703,44 @@ $('#mini').addEventListener('click', openFull);
 $('#fPlay').addEventListener('click', toggle);
 $('#fNext').addEventListener('click', () => step(1));
 $('#fPrev').addEventListener('click', () => step(-1));
-$('#fRe').addEventListener('click', () => { if (!current) return; toast('Переподключаюсь…'); wantPlay = true; retries = 0; start(); Meta.start(current); });
+$('#fRe').addEventListener('click', () => { if (!current) return; toast('Переподключаюсь…'); wantPlay = true; retries = 0; mirrorIdx = 0; start(); Meta.start(current); });
 $('#fShare').addEventListener('click', async () => {
   if (!current) return;
   const text = `Слушаю «${current.name}»${trackText ? ' — ' + trackText : ''}`;
   const url = current.homepage || current.url;
   try{ if (navigator.share){ await navigator.share({title: current.name, text, url}); return; } }catch(e){ if (e.name === 'AbortError') return; }
   try{ await navigator.clipboard.writeText(text + '\n' + url); toast('Ссылка скопирована'); }catch{ toast('Не удалось поделиться'); }
+});
+
+// ================= диагностика =================
+const APP_VER = '3.2';
+const dbg = [];
+function dlog(m){ dbg.push(new Date().toLocaleTimeString('ru-RU') + '  ' + m); if (dbg.length > 80) dbg.shift(); }
+['loadstart','loadedmetadata','loadeddata','canplay','playing','waiting','stalled','suspend','abort','emptied','ended','pause','play','error'].forEach(ev =>
+  audio.addEventListener(ev, () => dlog(ev + (ev === 'error' && audio.error ? ` code=${audio.error.code} ${audio.error.message || ''}` : '') + ` [net=${audio.networkState} rs=${audio.readyState}]`)));
+async function reach(url){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
+  try{ await fetch(url, {mode: 'no-cors', signal: c.signal}); clearTimeout(t); c.abort(); return 'сервер отвечает'; }
+  catch(e){ clearTimeout(t); return 'НЕ достучался (' + (e.name || 'ошибка') + ')'; }
+}
+async function buildReport(){
+  const a = document.createElement('audio'), can = t => a.canPlayType(t) || '—';
+  const r = [`Радио v${APP_VER}`, navigator.userAgent, `standalone: ${navigator.standalone === true}`,
+    `canPlay mp3: ${can('audio/mpeg')}, aac: ${can('audio/aac')}, hls: ${can('application/vnd.apple.mpegurl')}`, ''];
+  if (current){
+    const used = srcFor(current.url);
+    r.push(`Станция: ${current.name} (${current.id})`, `URL в избранном: ${current.url}`, `URL в плеере: ${used}`,
+      `wantPlay=${wantPlay} flowing=${flowing} paused=${audio.paused} mirrorIdx=${mirrorIdx}`,
+      `audio.src=${audio.getAttribute('src')}`, `net=${audio.networkState} rs=${audio.readyState} err=${audio.error ? audio.error.code + ' ' + (audio.error.message || '') : '—'}`,
+      `Доступ к серверу: ${await reach(used)}`);
+  } else r.push('Станция не выбрана');
+  r.push('', 'Журнал событий:', ...dbg.slice(-40));
+  return r.join('\n');
+}
+$('#dbgBtn').addEventListener('click', async () => { const o = $('#dbgOut'); o.hidden = false; o.textContent = 'Собираю…'; o.textContent = await buildReport(); });
+$('#dbgCopy').addEventListener('click', async () => {
+  const o = $('#dbgOut'); if (o.hidden || !o.textContent || o.textContent === 'Собираю…'){ o.hidden = false; o.textContent = await buildReport(); }
+  try{ await navigator.clipboard.writeText(o.textContent); toast('Отчёт скопирован'); }catch{ toast('Выдели текст и скопируй вручную'); }
 });
 
 // ---- шкала в мини-плеере ----
