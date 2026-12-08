@@ -1,5 +1,5 @@
 // Кэшируем только оболочку приложения; потоки и каталог всегда идут из сети.
-const CACHE = 'radio-v32';
+const CACHE = 'radio-v33';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

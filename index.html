@@ -621,13 +621,20 @@ function start(){
   dlog('start ' + audio.src);
   audio.play().catch(() => {});
   updateButtons();
-  // станция «подключена», но данных нет — не делаем вид, что играет
-  noDataT = setTimeout(() => {
-    if (!wantPlay || flowing) return;
-    if (isSoma(current.url) && mirrorIdx < SOMA_HOSTS.length - 1){ mirrorIdx++; status('Нет данных, пробую другой сервер…'); start(); return; }
-    status('Поток не приходит — возможно, сеть блокирует эту станцию (помогает VPN)', true);
-    updateButtons();
-  }, wdMs());
+  // ждём терпеливо: если сервер ответил (есть метаданные), поток просто набирает буфер — не перезапускаем
+  const t0 = Date.now();
+  noDataT = setInterval(() => {
+    if (!wantPlay || flowing){ clearInterval(noDataT); return; }
+    const sec = Math.round((Date.now() - t0) / 1000), ms = Date.now() - t0;
+    if (audio.readyState === 0 && ms >= wdMs() && isSoma(current.url) && mirrorIdx < SOMA_HOSTS.length - 1){
+      clearInterval(noDataT); mirrorIdx++; status('Нет ответа, пробую другой сервер…'); start(); return;
+    }
+    if (ms >= wdMs() * 5){
+      clearInterval(noDataT);
+      status('Поток идёт слишком медленно или блокируется сетью (помогает VPN)', true); updateButtons(); return;
+    }
+    status(audio.readyState >= 1 ? `Буферизация… ${sec} с` : `Подключаюсь… ${sec} с`);
+  }, 1000);
 }
 function stopAudio(){ flowing = false; clearTimeout(noDataT); audio.pause(); audio.removeAttribute('src'); audio.load(); }
 function toggle(){
@@ -713,7 +720,7 @@ $('#fShare').addEventListener('click', async () => {
 });
 
 // ================= диагностика =================
-const APP_VER = '3.2';
+const APP_VER = '3.3';
 const dbg = [];
 function dlog(m){ dbg.push(new Date().toLocaleTimeString('ru-RU') + '  ' + m); if (dbg.length > 80) dbg.shift(); }
 ['loadstart','loadedmetadata','loadeddata','canplay','playing','waiting','stalled','suspend','abort','emptied','ended','pause','play','error'].forEach(ev =>
@@ -722,6 +729,18 @@ async function reach(url){
   const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
   try{ await fetch(url, {mode: 'no-cors', signal: c.signal}); clearTimeout(t); c.abort(); return 'сервер отвечает'; }
   catch(e){ clearTimeout(t); return 'НЕ достучался (' + (e.name || 'ошибка') + ')'; }
+}
+async function speed(url){
+  const c = new AbortController(); let n = 0; const t0 = performance.now(); let first = 0;
+  const stop = setTimeout(() => c.abort(), 7000);
+  try{
+    const r = await fetch(url, {signal: c.signal, mode: 'cors'}); first = performance.now() - t0;
+    const rd = r.body.getReader();
+    for (;;){ const {done, value} = await rd.read(); if (done) break; n += value.length; }
+  }catch(e){ if (n === 0) { clearTimeout(stop); return `тест недоступен (${e.name || ''} ${e.message || ''})`; } }
+  clearTimeout(stop); c.abort();
+  const s = (performance.now() - t0) / 1000;
+  return `${(n/1024).toFixed(0)} КБ за ${s.toFixed(1)} с = ${(n/1024/s).toFixed(1)} КБ/с, первый байт через ${Math.round(first)} мс (для 128 kbps нужно не меньше 16 КБ/с)`;
 }
 async function buildReport(){
   const a = document.createElement('audio'), can = t => a.canPlayType(t) || '—';
@@ -732,7 +751,7 @@ async function buildReport(){
     r.push(`Станция: ${current.name} (${current.id})`, `URL в избранном: ${current.url}`, `URL в плеере: ${used}`,
       `wantPlay=${wantPlay} flowing=${flowing} paused=${audio.paused} mirrorIdx=${mirrorIdx}`,
       `audio.src=${audio.getAttribute('src')}`, `net=${audio.networkState} rs=${audio.readyState} err=${audio.error ? audio.error.code + ' ' + (audio.error.message || '') : '—'}`,
-      `Доступ к серверу: ${await reach(used)}`);
+      `Доступ к серверу: ${await reach(used)}`, `Скорость потока: ${await speed(used)}`);
   } else r.push('Станция не выбрана');
   r.push('', 'Журнал событий:', ...dbg.slice(-40));
   return r.join('\n');
