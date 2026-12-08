@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Радио</title>
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -720,7 +721,7 @@ $('#fShare').addEventListener('click', async () => {
 });
 
 // ================= диагностика =================
-const APP_VER = '3.3';
+const APP_VER = '3.4';
 const dbg = [];
 function dlog(m){ dbg.push(new Date().toLocaleTimeString('ru-RU') + '  ' + m); if (dbg.length > 80) dbg.shift(); }
 ['loadstart','loadedmetadata','loadeddata','canplay','playing','waiting','stalled','suspend','abort','emptied','ended','pause','play','error'].forEach(ev =>
@@ -730,17 +731,18 @@ async function reach(url){
   try{ await fetch(url, {mode: 'no-cors', signal: c.signal}); clearTimeout(t); c.abort(); return 'сервер отвечает'; }
   catch(e){ clearTimeout(t); return 'НЕ достучался (' + (e.name || 'ошибка') + ')'; }
 }
-async function speed(url){
-  const c = new AbortController(); let n = 0; const t0 = performance.now(); let first = 0;
-  const stop = setTimeout(() => c.abort(), 7000);
+async function speed(url, ref){
+  const c = new AbortController(); let n = 0; const t0 = performance.now(); let first = 0, info = '';
+  const stop = setTimeout(() => c.abort(), 6000);
   try{
-    const r = await fetch(url, {signal: c.signal, mode: 'cors'}); first = performance.now() - t0;
+    const r = await fetch(url, {signal: c.signal, mode: 'cors', referrerPolicy: ref});
+    first = performance.now() - t0; info = `HTTP ${r.status} ${r.headers.get('content-type') || ''}`;
     const rd = r.body.getReader();
     for (;;){ const {done, value} = await rd.read(); if (done) break; n += value.length; }
-  }catch(e){ if (n === 0) { clearTimeout(stop); return `тест недоступен (${e.name || ''} ${e.message || ''})`; } }
+  }catch(e){ if (n === 0 && !first){ clearTimeout(stop); return `тест недоступен (${e.name || ''} ${e.message || ''})`; } }
   clearTimeout(stop); c.abort();
-  const s = (performance.now() - t0) / 1000;
-  return `${(n/1024).toFixed(0)} КБ за ${s.toFixed(1)} с = ${(n/1024/s).toFixed(1)} КБ/с, первый байт через ${Math.round(first)} мс (для 128 kbps нужно не меньше 16 КБ/с)`;
+  const sec = (performance.now() - t0) / 1000;
+  return `${info}; ${(n/1024).toFixed(0)} КБ за ${sec.toFixed(1)} с (${(n/1024/sec).toFixed(1)} КБ/с), первый байт ${Math.round(first)} мс`;
 }
 async function buildReport(){
   const a = document.createElement('audio'), can = t => a.canPlayType(t) || '—';
@@ -751,7 +753,7 @@ async function buildReport(){
     r.push(`Станция: ${current.name} (${current.id})`, `URL в избранном: ${current.url}`, `URL в плеере: ${used}`,
       `wantPlay=${wantPlay} flowing=${flowing} paused=${audio.paused} mirrorIdx=${mirrorIdx}`,
       `audio.src=${audio.getAttribute('src')}`, `net=${audio.networkState} rs=${audio.readyState} err=${audio.error ? audio.error.code + ' ' + (audio.error.message || '') : '—'}`,
-      `Доступ к серверу: ${await reach(used)}`, `Скорость потока: ${await speed(used)}`);
+      `Доступ к серверу: ${await reach(used)}`, `Тест с Referer: ${await speed(used, 'strict-origin-when-cross-origin')}`, `Тест без Referer: ${await speed(used, 'no-referrer')}`);
   } else r.push('Станция не выбрана');
   r.push('', 'Журнал событий:', ...dbg.slice(-40));
   return r.join('\n');
